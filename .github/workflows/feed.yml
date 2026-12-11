@@ -18,11 +18,11 @@ jobs:
   feed:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
 
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v5
         with:
-          node-version: 20
+          node-version: 22
 
       - name: Instalar dependencia (so usada se a Meta devolver um token novo)
         run: npm install --no-save --no-audit --no-fund libsodium-wrappers@0.7
@@ -32,6 +32,7 @@ jobs:
           IG_TOKEN: ${{ secrets.IG_TOKEN }}
           GH_ADMIN_TOKEN: ${{ secrets.GH_ADMIN_TOKEN }}
           IG_LIMIT: ${{ vars.IG_LIMIT }}
+          IG_USER_ID: "17841408214779194"
           PAGES_URL: https://${{ github.repository_owner }}.github.io/${{ github.event.repository.name }}
         run: node scripts/build-feed.mjs
 
