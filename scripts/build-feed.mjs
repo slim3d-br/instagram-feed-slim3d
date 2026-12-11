@@ -4,12 +4,15 @@
 //   Secret GH_ADMIN_TOKEN  token do GitHub com permissao de escrever secrets neste repositorio (opcional):
 //                          permite salvar o token do Instagram renovado, caso a Meta devolva um valor novo
 //   Variable IG_LIMIT      quantidade de posts (opcional, padrao 12)
+//   IG_USER_ID             ID numerico da conta do Instagram (usado com token do login unificado / graph.facebook.com)
 import { mkdir, writeFile } from 'node:fs/promises';
 
 const API = 'https://graph.instagram.com';
 const OUT = 'public';
 const LIMIT = Number(process.env.IG_LIMIT || 12);
-let token = process.env.IG_TOKEN;
+let token = (process.env.IG_TOKEN || '').trim();
+const IG_USER_ID = (process.env.IG_USER_ID || '').trim();
+const FB_API = 'https://graph.facebook.com/v23.0';
 
 if (!token) {
   console.error('Secret IG_TOKEN nao configurado em Settings > Secrets and variables > Actions.');
@@ -80,11 +83,31 @@ function limparLegenda(texto) {
     .trim();
 }
 
-async function main() {
-  await renovarToken();
+// Busca perfil e posts. Funciona com os dois tipos de token:
+//  - token do Instagram (login do Instagram): graph.instagram.com/me
+//  - token do login unificado (tipo Facebook): graph.facebook.com/{IG_USER_ID}
+async function buscarDados() {
+  const camposPerfil = 'username,profile_picture_url,followers_count';
+  const camposMidia = 'id,caption,media_type,media_url,thumbnail_url,permalink,timestamp,like_count,comments_count';
+  const t = encodeURIComponent(token);
+  try {
+    const perfil = await getJSON(`${API}/me?fields=${camposPerfil}&access_token=${t}`);
+    await renovarToken();
+    const midia = await getJSON(`${API}/me/media?fields=${camposMidia}&limit=${LIMIT}&access_token=${encodeURIComponent(token)}`);
+    console.log('Usando a API do Instagram (graph.instagram.com).');
+    return { perfil, midia };
+  } catch (e) {
+    if (!IG_USER_ID) throw e;
+    console.log(`graph.instagram.com recusou o token (${e.message}). Tentando graph.facebook.com.`);
+  }
+  const perfil = await getJSON(`${FB_API}/${IG_USER_ID}?fields=${camposPerfil}&access_token=${t}`);
+  const midia = await getJSON(`${FB_API}/${IG_USER_ID}/media?fields=${camposMidia}&limit=${LIMIT}&access_token=${t}`);
+  console.log('Usando a API do Instagram via graph.facebook.com (login unificado).');
+  return { perfil, midia };
+}
 
-  const perfil = await getJSON(`${API}/me?fields=username,profile_picture_url,followers_count&access_token=${encodeURIComponent(token)}`);
-  const midia = await getJSON(`${API}/me/media?fields=id,caption,media_type,media_url,thumbnail_url,permalink,timestamp,like_count,comments_count&limit=${LIMIT}&access_token=${encodeURIComponent(token)}`);
+async function main() {
+  const { perfil, midia } = await buscarDados();
 
   await mkdir(`${OUT}/img`, { recursive: true });
   const base = (process.env.PAGES_URL || '').replace(/\/$/, '');
