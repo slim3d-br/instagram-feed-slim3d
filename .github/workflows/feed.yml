@@ -1,0 +1,47 @@
+# Atualiza o feed do Instagram (@slim.3d) e publica no GitHub Pages (branch gh-pages).
+# Roda a cada 6 horas e tambem pode ser disparado manualmente em Actions > Atualizar feed do Instagram > Run workflow.
+name: Atualizar feed do Instagram
+
+on:
+  schedule:
+    - cron: "17 */6 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: feed
+  cancel-in-progress: false
+
+jobs:
+  feed:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+
+      - name: Instalar dependencia (so usada se a Meta devolver um token novo)
+        run: npm install --no-save --no-audit --no-fund libsodium-wrappers@0.7
+
+      - name: Gerar feed
+        env:
+          IG_TOKEN: ${{ secrets.IG_TOKEN }}
+          GH_ADMIN_TOKEN: ${{ secrets.GH_ADMIN_TOKEN }}
+          IG_LIMIT: ${{ vars.IG_LIMIT }}
+          PAGES_URL: https://${{ github.repository_owner }}.github.io/${{ github.event.repository.name }}
+        run: node scripts/build-feed.mjs
+
+      - name: Publicar na branch gh-pages
+        run: |
+          cd public
+          touch .nojekyll
+          git init -q -b gh-pages
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A
+          git commit -q -m "Feed atualizado em $(date -u +'%Y-%m-%d %H:%M UTC')"
+          git push -q -f "https://x-access-token:${{ secrets.GITHUB_TOKEN }}@github.com/${{ github.repository }}.git" gh-pages
